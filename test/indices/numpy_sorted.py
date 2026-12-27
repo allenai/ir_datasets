@@ -1,10 +1,29 @@
 import tempfile
 import unittest
 import numpy as np
-from ir_datasets.indices import NumpySortedIndex
+from ir_datasets.indices import FileAccess, NumpySortedIndex
 
 
 class TestNumpySortedIndex(unittest.TestCase):
+    def test_longer_keys_do_not_match_stored_prefixes(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = f'{d}/idx'
+            idx = NumpySortedIndex(path)
+            idx.add('abc', 0)
+            idx.add('文', 8)
+            idx.commit()
+            idx.close()
+
+            for access in (FileAccess.MMAP, FileAccess.MEMORY):
+                with self.subTest(access=access):
+                    idx = NumpySortedIndex(path, file_access=access)
+                    try:
+                        self.assertEqual(idx['abcd'], [-1])
+                        self.assertEqual(idx['文a', '文', 'ab', 'abc', 'abcd'], [-1, 8, -1, 0, -1])
+                        self.assertEqual(idx[[]], [])
+                    finally:
+                        idx.close()
+
     def test_numpy_sorted_index(self):
         with tempfile.NamedTemporaryFile() as f:
             idx = NumpySortedIndex(f.name)
