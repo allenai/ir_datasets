@@ -67,10 +67,13 @@ class NumpySortedIndex:
             keys = (keys,)
         if not self._exists():
             return [-1 for _ in keys]
-        keys = self.np.array([key.encode('utf8') for key in keys], dtype=f'S{self.keylen}')
+        encoded = [key.encode('utf8') for key in keys]
+        # Fixed-width byte strings truncate longer IDs to a potentially valid prefix.
+        fits = self.np.fromiter((len(key) <= self.keylen for key in encoded), dtype=bool, count=len(encoded))
+        keys = self.np.array(encoded, dtype=f'S{self.keylen}')
         locs = self.np.searchsorted(self.mmap_keys, keys)
         locs[locs >= self.mmap_keys.shape[0]] = self.mmap_keys.shape[0] - 1 # could be placed AFTER existing keys
-        mask = self.mmap_keys[locs] == keys
+        mask = fits & (self.mmap_keys[locs] == keys)
         return ((self.mmap_poss[locs] * mask) + (~mask * -1)).tolist()
 
     def close(self):
