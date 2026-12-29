@@ -1,8 +1,29 @@
 import tempfile
 import unittest
+from unittest.mock import Mock
 import numpy as np
-from ir_datasets.indices import Lz4PickleLookup, FileAccess
+from ir_datasets.indices import CacheDocstore, Lz4PickleLookup, FileAccess
 from ir_datasets.formats import GenericDoc
+
+
+class TestCacheDocstore(unittest.TestCase):
+    def test_iterator_reuses_cached_documents(self):
+        full_store = Mock(_doc_cls=GenericDoc, _id_field='doc_id')
+        with tempfile.TemporaryDirectory() as path:
+            store = CacheDocstore(full_store, path)
+            try:
+                with store.cache.transaction() as trans:
+                    trans.add(GenericDoc('a', 'a'))
+                    trans.add(GenericDoc('b', 'b'))
+                full_store.get_many_iter.side_effect = AssertionError("Unexpected fallback for cached IDs")
+                docs = store.get_many(iter(['a', 'b']), field='text')
+                self.assertEqual(docs, {'a': 'a', 'b': 'b'})
+
+                docs = list(store.get_many_iter(i for i in ['a', 'b']))
+                self.assertCountEqual(docs, [GenericDoc('a', 'a'), GenericDoc('b', 'b')])
+                full_store.get_many_iter.assert_not_called()
+            finally:
+                store.cache.close()
 
 
 class TestLz4PickleLookup(unittest.TestCase):
